@@ -118,7 +118,7 @@ export default function GuitarView(p: Props) {
         <button className="btn primary strum-btn" onClick={p.onStrum} aria-label="Strum the selected notes">♪ Strum</button>
       </div>
       <p className="muted small" aria-live="polite">
-        {p.lastStrumLabel || 'Camera strum: swipe your strumming hand (or mouse) quickly downward on the right side of the calibration area. Strings flash pink as they sound.'}
+        {p.lastStrumLabel || 'Beginner camera: open thumb + index, aim inside the box, then pinch to strum. Either hand works in Chord mode. Advanced camera: swipe down inside the box. Strings flash pink as they sound.'}
         {' '}Standard tuning E2–A2–D3–G3–B3–E4, frets 0–15 shown. In chord mode the strum always plays {p.chord.name} ({played.length} strings).
       </p>
     </div>

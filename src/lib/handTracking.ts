@@ -10,13 +10,15 @@
  * box, instrument mapping, mouse fallback) shares one mirrored coordinate
  * system — the same one the user sees.
  */
+import { HandIdentityTracker } from './cameraControls';
 import type { Pt } from './gestures';
 
 export interface TrackedHand {
+  id?: string;
   /** 21 landmarks in MIRRORED display space (x: 0 left .. 1 right as user sees it) */
   landmarks: Pt[];
   handedness: 'Left' | 'Right' | 'Unknown';
-  score: number; // handedness confidence 0..1 (1 if unavailable)
+  score: number; // handedness confidence 0..1 (0 if unavailable)
 }
 
 const CDN_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
@@ -34,6 +36,7 @@ interface LandmarkerInstance {
 export class HandLandmarkerService {
   private landmarker: LandmarkerInstance | null = null;
   private lastTimestamp = -1;
+  private identities = new HandIdentityTracker();
   state: 'idle' | 'loading' | 'ready' | 'unavailable' = 'idle';
   errorMessage = '';
 
@@ -95,9 +98,9 @@ export class HandLandmarkerService {
       // MediaPipe labels are from the camera's POV; after mirroring, swap so
       // "Right hand" means the user's right hand as they see themselves.
       const handedness = handedRaw === 'Left' ? 'Right' : handedRaw === 'Right' ? 'Left' : 'Unknown';
-      hands.push({ landmarks: mirrored, handedness, score: h?.score ?? 1 });
+      hands.push({ landmarks: mirrored, handedness, score: h?.score ?? 0 });
     }
-    return hands;
+    return this.identities.assign(hands);
   }
 
   dispose() {

@@ -94,7 +94,7 @@ export default function CameraPanel({ onStream, onFrame, playArea, onPlayAreaCha
       if (wrist) {
         ctx.fillStyle = 'rgba(10,15,34,0.85)';
         ctx.font = 'bold 12px system-ui';
-        const label = `${hand.handedness === 'Unknown' ? 'Hand' : hand.handedness + ' hand'}`;
+        const label = `${hand.handedness === 'Unknown' ? 'Hand' : hand.handedness + ' hand'} · ${hand.id ?? ''}`;
         ctx.fillText(label, Math.min(W - 90, Math.max(4, wrist.x * W)), Math.max(14, wrist.y * H - 10));
       }
     }
@@ -116,7 +116,7 @@ export default function CameraPanel({ onStream, onFrame, playArea, onPlayAreaCha
     const seen = new Set<string>();
     const out = raw.map((h, hi) => {
       const landmarks = h.landmarks.map((p, li) => {
-        const key = `${hi}-${li}`;
+        const key = `${h.id ?? hi}-${li}`;
         seen.add(key);
         const prev = smoothedRef.current.get(key);
         const v = prev ? lerpPt(prev, p, alpha) : p;
@@ -265,7 +265,7 @@ export default function CameraPanel({ onStream, onFrame, playArea, onPlayAreaCha
           <button className="btn danger" onClick={stopCamera}>⏹ Stop camera</button>
         )}
         <button className="btn sm ghost" onClick={() => onPlayAreaChange({ x: 0.08, y: 0.1, w: 0.84, h: 0.8 })}>Reset playing area</button>
-        <span className="chip" aria-live="polite">{cameraOn ? (modelError ? 'Camera on · tracking unavailable' : `${handsSeen} hand${handsSeen === 1 ? '' : 's'} tracked`) : 'Camera off · mouse/touch pad ready'}</span>
+        <span className="chip" aria-live="polite">{cameraOn ? (loading ? 'Camera on · loading hand model…' : modelError ? 'Camera on · tracking unavailable' : `${handsSeen} hand${handsSeen === 1 ? '' : 's'} tracked`) : 'Camera off · mouse/touch pad ready'}</span>
       </div>
 
       {error && <div className="alert err" role="alert">⚠️ {error}</div>}

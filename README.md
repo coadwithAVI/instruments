@@ -52,16 +52,19 @@ Deploy `dist/` to an HTTPS static host. Camera access requires HTTPS or localhos
 1. Enable audio, set a comfortable volume, and choose Piano, Guitar, or Drums.
 2. Choose **Start camera**. Only this button requests permission. Denied permission, no camera, and model-loading failures show an explanation; mouse/touch controls remain usable.
 3. In good lighting, put your entire hands in view. Drag the orange calibration corners to cover a comfortable playing rectangle. Its left/right and top/bottom map directly to the selected instrument; both the video and hand coordinates are mirrored. Video fills the preview so landmark coordinates do not suffer from cropping offsets.
-4. Aim and check the cyan target / note name **before** making a downward gesture. Start with a narrow piano range and medium sensitivity. Raise your hand/finger between strikes. Increase sensitivity for lighter taps, decrease it to reject jitter.
+4. In the default **Beginner: aim + pinch** style, open thumb and index fully, aim the index at a cyan target, hold briefly (120 ms), then touch thumb + index together. Release fully to repeat. Each hand works independently. The readiness panel tells you what to do next. The **Beginner setup** button enables audio and enlarges piano keys; the complete keyboard overview remains visible. You can instead select **Advanced: downward taps / strikes / strums**. Aim and check the target before moving downward. Start with a narrow piano range and medium sensitivity. Raise your hand/finger between strikes. Increase sensitivity for lighter taps, decrease it to reject jitter.
 5. Use **Stop camera** to end the stream, or close the tab. No webcam frames are recorded, uploaded or stored.
 
 ### Piano
 
-The default view shows all 88 notes A0–C8 fitted to the screen without horizontal scrolling. A full-keyboard overview stays visible even when choosing a narrower range. Octave-range presets and octave shifts are retained. Camera fingertips map horizontally across the active range. Aim at the center of a white key, or a black-key horizontal lane, then deliberately tap downward across the dashed line. Camera black-key lanes take priority at the tap line (which remains inside the black-key region); white-key centers remain available. Reaching below the black-key picture does not change a camera lane to white mid-tap. Lift above the re-arm line before the next tap. Multiple extended fingertips can play chords. Hovering or creeping slowly through the line does not play.
+The default view shows all 88 notes A0–C8 fitted to the screen without horizontal scrolling. A full-keyboard overview stays visible even when choosing a narrower range. Octave-range presets and octave shifts are retained. In Beginner mode, each hand’s index finger aims horizontally across the active range; pinch thumb + index to play one note per hand, allowing two-note combinations with both hands. There is no extension/velocity gate in this mode. For multi-finger chords, choose Advanced mode. In Advanced mode, camera fingertips map horizontally across the active range. Aim at the center of a white key, or a black-key horizontal lane, then deliberately tap downward across the dashed line. Camera black-key lanes take priority at the tap line (which remains inside the black-key region); white-key centers remain available. Reaching below the black-key picture does not change a camera lane to white mid-tap. Lift above the re-arm line before the next tap. Multiple extended fingertips can play chords. Hovering or creeping slowly through the line does not play.
 
 Direct pointer taps on the keys use the actual black/white key geometry. Hold and drag for glissando. Full 88 is playable but dense for webcam targeting—use a narrower range for precision. Live hand skeletons and fingertip dots are drawn directly over the keys using the same calibration coordinates as note detection. The optional translucent camera layer shows your actual mirrored hands over the keys; its crop follows calibration, and it turns off with Stop camera. It includes the camera background, not AI background removal.
 
 ### Guitar
+
+In default Beginner mode, Chord mode accepts a pinch from **either hand**, even with only one hand visible. Open thumb/index, hold inside the calibration box briefly, and pinch to strum. In Free mode, one hand selects frets while the other pinches to strum; roles stay attached to tracked identities, not changing array positions. Advanced mode retains downward palm strums and now allows one-hand chord strumming too.
+
 
 Standard tuning, low to high: E2–A2–D3–G3–B3–E4. The labeled fretboard includes open strings and frets 1–15. In free-fretting mode, fingertips select string/fret positions; the other hand makes a downward palm swipe in the right half of the playing area to strum. Choose the handedness toggle to swap fretting and strumming hands. Selected string/fret/note chips identify the result. This is a virtual rectangular grid, not 3D reconstruction of a physical guitar grip.
 
@@ -69,11 +72,15 @@ Standard tuning, low to high: E2–A2–D3–G3–B3–E4. The labeled fretboard
 
 ### Drums
 
+In Beginner mode, aim either index finger inside a clear drum zone and pinch to hit it, including kick. Open before repeating. Both hands can play different pads together. In Advanced mode, the index acts as one striker per hand (or the palm when making a fist), avoiding five accidental hits from one hand movement.
+
 The labeled kit contains kick, snare, hi-hat, two rack toms, floor tom, crash and ride. Enable **Show camera strike zones** to see the exact rectangular mapping. Aim an extended fingertip at a zone and strike downward; lift to re-arm. A downward fist/palm pump can also strike a clear zone, including the kick—no pedal needed. Zone borders and empty gaps remain silent. Tap the kit directly for mouse/touch testing.
 
 ### Accuracy and feedback
 
-Targets have cyan outlines; triggered notes/pads flash and appear in the last-note readout. Exponential smoothing, velocity thresholds, boundary ambiguity rejection, per-finger cooldowns and re-arming suppress accidents. Hands below the confidence gate are ignored, not guessed. The MediaPipe score exposed here is handedness confidence, **not per-finger visibility confidence**; occluded fingertips can still be estimated incorrectly by the model. Stop/reposition if the displayed target is wrong. Tracking is not suitable for safety-critical or precision MIDI use.
+Targets have cyan outlines; triggered notes/pads flash and appear in the last-note readout. Exponential smoothing, velocity thresholds, boundary ambiguity rejection, per-finger cooldowns and re-arming suppress accidents. Hands below the confidence gate are ignored, not guessed. Hand identities are matched by wrist proximity before smoothing or gesture detection. MediaPipe result-order changes do not swap gesture state. When hands overlap or identity is uncertain, control resets and waits for open hands rather than transferring a held pinch. Fast jumps, complete occlusion or crossed hands can still interrupt tracking; keep hands separated. Pinches require a stable unambiguous target and a fresh release, with hysteresis and a short cooldown. Hands reappearing already pinched cannot play until released.
+
+The MediaPipe score exposed here is handedness confidence, **not per-finger visibility confidence**; occluded fingertips can still be estimated incorrectly by the model. Stop/reposition if the displayed target is wrong. Tracking is not suitable for safety-critical or precision MIDI use.
 
 ## Loops, saving and export
 

@@ -154,3 +154,7 @@ kbd { background: #0a0f22; border: 1px solid var(--line); border-bottom-width: 2
 .piano-overview .sounding { background: #ffb020; }
 @media (max-width: 650px) { .white-key .klabel { font-size: 8px; } .piano-inner { height: 200px; } }
 .piano-camera-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; opacity: .32; }
+.camera-help { margin-bottom: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #111a30; }
+.camera-help select { margin: 8px; max-width: 100%; }
+.camera-help p { margin: 8px 0; font-size: 14px; line-height: 1.6; }
+.drum-cursor { position: absolute; transform: translate(-50%, -50%); z-index: 6; color: #fff; text-shadow: 0 0 4px #000; font-size: 30px; pointer-events: none; }

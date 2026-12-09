@@ -8,6 +8,7 @@ interface Props {
   playArea: { x: number; y: number; w: number; h: number };
   hands: Pt[][];
   targets: { midi?: number | null; ambiguous: boolean }[];
+  gesture: 'pinch' | 'motion';
   sensitivity: number;
   rangeStart: number;
   rangeEnd: number;
@@ -20,7 +21,7 @@ interface Props {
   onShift: (octaves: number) => void;
 }
 
-export default function PianoView({ cameraStream, playArea, hands, targets, sensitivity, rangeStart, rangeEnd, activeMidis, targetMidi, ambiguousMidi, onKeyDown, onPreset, presetId, onShift }: Props) {
+export default function PianoView({ gesture, cameraStream, playArea, hands, targets, sensitivity, rangeStart, rangeEnd, activeMidis, targetMidi, ambiguousMidi, onKeyDown, onPreset, presetId, onShift }: Props) {
   const handVideo = useRef<HTMLVideoElement>(null);
   const [showCameraLayer, setShowCameraLayer] = useState(true);
   useEffect(() => {
@@ -112,13 +113,13 @@ export default function PianoView({ cameraStream, playArea, hands, targets, sens
               {hand.map((p, i) => <circle key={i} cx={p.x * 1000} cy={p.y * 250} r={[4,8,12,16,20].includes(i) ? 6 : 3} />)}
             </g>)}
           </svg>
-          <div className="press-line-hint" style={{ top: `${pressLineFor(sensitivity) * 100}%` }}><span>camera tap zone — push fingertips below this line</span></div>
+          {gesture === 'motion' && <div className="press-line-hint" style={{ top: `${pressLineFor(sensitivity) * 100}%` }}><span>camera tap zone — push fingertips below this line</span></div>}
         </div>
       </div>
       <p className="muted small" style={{ marginTop: 10 }}>
         The overview always shows <strong>all 88 keys (A0–C8)</strong>. {full88 ? 'All 88 are playable below.' : 'The enlarged keyboard below shows your selected range.'} Use the range buttons to zoom in.
         With the camera, your calibration area stretches across the visible range above; aim a fingertip at a key
-        (cyan outline = targeted key), then <strong>tap down</strong> past the dashed line to play it. Hovering alone never plays.
+        (cyan outline = targeted key), then {gesture === 'pinch' ? <strong>pinch thumb + index</strong> : <strong>tap down past the dashed line</strong>} to play it. Open/lift to repeat. Hovering alone never plays.
         {ambiguousMidi != null && <> A fingertip is <strong>between keys</strong> right now — the app waits instead of guessing.</>}
         {' '}Mouse/touch: click or drag across keys.
       </p>
