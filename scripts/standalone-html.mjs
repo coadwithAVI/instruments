@@ -22,5 +22,5 @@ export function makeStandalone(html) {
   if (!/<div\b[^>]*id=["']root["']/i.test(html) || !/<\/body>/i.test(html)) {
     throw new Error('Standalone build has no root or body.');
   }
-  return html.replace(/<\/body>/i, `${scripts.join('\n')}\n</body>`);
+  return html.replace(/<\/body>/i, () => `${scripts.join('\n')}\n</body>`);
 }

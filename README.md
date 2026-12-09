@@ -118,3 +118,9 @@ A pinch now tolerates small index movement (up to 6.5% of the calibrated area) a
 The guitar now has an optional translucent mirrored webcam image and hand skeletons over its playing grid, calibrated like piano. This includes the background, not a segmented hand cutout.
 
 Camera capture requests 640×480 at up to 60 FPS (device permitting). Inference processes only new video frames and is capped near 30 FPS to avoid redundant CPU work. Display positions use time-based interpolation on animation frames. The camera status reports measured inference FPS, not guaranteed camera/display FPS. Synchronous MediaPipe inference can still block painting on slow devices; interpolation does not recover frames a camera never captured. Real-hardware smoothness and gesture feel still require manual verification.
+
+### Standalone startup regression checks
+
+The HTML packager uses a replacement callback to insert bundled JavaScript literally. Using a replacement string interprets JavaScript's `$&`, `$$`, and related sequences as replacement directives, which previously corrupted the final HTML and caused a blank page despite a successful compilation. A unit regression test covers these sequences.
+
+`npm run build` now also executes the final packaged HTML in jsdom using both `file://` and HTTPS document URLs. It checks that React mounts, all 88 keys appear, every instrument tab renders, no runtime errors occur, and no camera permission is requested on startup. `npm run test:standalone` repeats this check on the current artifact. This is a DOM-runtime test, not a real-browser webcam or Web Audio test. A static startup notice and React error boundary make future startup failures visible instead of leaving an empty screen.

@@ -21,3 +21,10 @@ describe('double-click HTML packaging', () => {
     expect(() => makeStandalone(page(assets))).toThrow();
   });
 });
+
+it('preserves JavaScript dollar sequences literally during HTML insertion', () => {
+  const code = 'window.values = ["$&", "$$", "$`", "$\'"];';
+  const result = makeStandalone(page(`<script>${code}</script>`));
+  expect(result).toContain(`<script>${code}</script>`);
+  expect(result.match(/<\/body>/g)).toHaveLength(1);
+});
