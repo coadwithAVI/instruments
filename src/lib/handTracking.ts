@@ -15,6 +15,7 @@ import type { Pt } from './gestures';
 
 export interface TrackedHand {
   id?: string;
+  rawLandmarks?: Pt[];
   /** 21 landmarks in MIRRORED display space (x: 0 left .. 1 right as user sees it) */
   landmarks: Pt[];
   handedness: 'Left' | 'Right' | 'Unknown';

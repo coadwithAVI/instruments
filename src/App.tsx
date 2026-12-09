@@ -298,7 +298,7 @@ export default function App() {
     const feedback: string[] = [];
     const pinchIds = new Set<string>();
     let strumReady = false;
-    setPianoHands(inst === 'piano' ? hands.filter(h => h.score >= 0.7).map(h => h.landmarks.map(p => toPlayArea(p, area))) : []);
+    setPianoHands(hands.map(h => h.landmarks.map(p => toPlayArea(p, area))));
     const targets: FingerTarget[] = [];
     const seen = new Set<string>();
 
@@ -348,7 +348,7 @@ export default function App() {
             targets.push({id: handId, u: pt.x, v: pt.y, label: 'Pinch to strum', ambiguous: false, extended: true, kind: 'camera'});
           }
         }
-        const result = pinchPlayerRef.current.feed(handId, target, pinchRatio(lm), now, level);
+        const result = pinchPlayerRef.current.feed(handId, target, pinchRatio(hand.rawLandmarks ?? lm), now, level, pt);
         feedback.push(`${hand.handedness} hand: ${result.hint}`);
         if (result.fired) {
           if (inst === 'piano') playLivePiano(Number(result.fired), .85);
@@ -736,7 +736,7 @@ export default function App() {
           />
         )}
         {instrument === 'guitar' && (
-          <GuitarView
+          <GuitarView cameraStream={cameraStream} playArea={playArea} hands={pianoHands}
             mode={gMode} onMode={setGMode}
             chord={chord} onChord={(c: ChordDef) => setChordId(c.id)}
             fretsByString={manualFrets}

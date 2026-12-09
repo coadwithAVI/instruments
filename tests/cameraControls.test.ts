@@ -86,3 +86,21 @@ describe('pinch noise protection', () => {
     expect(d.feed('h','60',.1,450).fired).toBe('60');
   });
 });
+
+describe('assisted target lock', () => {
+  it.each(['61', null])('keeps the intentional locked note when pinching drifts into %s', next => {
+    const d = new PinchPlayer();
+    d.feed('h','60',1,0,5,{x:.5,y:.5});
+    d.feed('h','60',1,140,5,{x:.5,y:.5});
+    expect(d.feed('h',next,.4,180,5,{x:.53,y:.51}).fired).toBe('60');
+    expect(d.feed('h',next,.4,210,5,{x:.53,y:.51}).fired).toBeNull();
+  });
+  it('does not keep a lock after a large jump or leaving the playing area', () => {
+    const d = new PinchPlayer();
+    d.feed('h','60',1,0,5,{x:.5,y:.5});
+    expect(d.feed('h','70',.1,180,5,{x:.8,y:.5}).fired).toBeNull();
+    d.clear();
+    d.feed('h','60',1,0,5,{x:.99,y:.5});
+    expect(d.feed('h',null,.1,180,5,{x:1.02,y:.5}).fired).toBeNull();
+  });
+});

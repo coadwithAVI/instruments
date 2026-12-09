@@ -39,25 +39,27 @@ export function pinchRatio(lm: Pt[]): number {
 
 /** Open -> stable target -> deliberate pinch -> release. One event per hand per pinch. */
 export class PinchPlayer {
-  private states = new Map<string, { target: string | null; since: number; open: boolean; closed: boolean; last: number; lastFire: number }>();
-  feed(id: string, target: string | null, ratio: number, now: number, level = 5): { fired: string | null; hint: string } {
+  private states = new Map<string, { target: string | null; since: number; open: boolean; closed: boolean; last: number; lastFire: number; aim?: Pt }>();
+  feed(id: string, target: string | null, ratio: number, now: number, level = 5, point?: Pt): { fired: string | null; hint: string } {
     let s = this.states.get(id);
     if (!s || now - s.last > 250) {
       s = {target: null, since: now, open: false, closed: false, last: now, lastFire: -Infinity};
       this.states.set(id, s);
     }
     s.last = now;
-    const close = .22 + level * .018;
+    const close = .32 + level * .022;
     const release = close + .25;
     if (!Number.isFinite(ratio)) { this.states.delete(id); return {fired: null, hint: 'Move closer; show your whole hand'}; }
     if (ratio >= release) {
       s.open = true; s.closed = false;
       if (target !== s.target) { s.target = target; s.since = now; }
+      s.aim = point;
       return {fired: null, hint: target ? (now-s.since >= 120 ? 'Ready — pinch thumb + index' : 'Hold aim briefly…') : 'Aim index finger inside a clear target'};
     }
     if (ratio <= close && !s.closed) {
       s.closed = true;
-      const fired = s.open && target != null && target === s.target && now-s.since >= 120 && now-s.lastFire >= 220 ? target : null;
+      const nearLock = point && s.aim && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1 && Math.hypot(point.x-s.aim.x, point.y-s.aim.y) <= .065;
+      const fired = s.open && s.target != null && ((target != null && target === s.target) || nearLock) && now-s.since >= 120 && now-s.lastFire >= 220 ? s.target : null;
       s.open = false;
       if (fired) s.lastFire = now;
       return {fired, hint: fired ? 'Played! Open thumb + index to repeat' : 'Open thumb + index, aim, then pinch'};

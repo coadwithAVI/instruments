@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { HandLandmarkerService, describeCameraError, type TrackedHand } from '../lib/handTracking';
-import { FINGERTIP_INDICES, isFingerExtended, lerpPt, smoothAlpha, type Pt } from '../lib/gestures';
+import { FINGERTIP_INDICES, isFingerExtended, lerpPt, type Pt } from '../lib/gestures';
 
 export interface CameraFrame {
   hands?: TrackedHand[];
@@ -111,40 +111,49 @@ export default function CameraPanel({ onStream, onFrame, playArea, onPlayAreaCha
   const drawRef = useRef(draw);
   drawRef.current = draw;
 
-  const smoothHands = useCallback((raw: TrackedHand[]): TrackedHand[] => {
-    const alpha = smoothAlpha(sensitivityRef.current);
-    const seen = new Set<string>();
-    const out = raw.map((h, hi) => {
-      const landmarks = h.landmarks.map((p, li) => {
-        const key = `${h.id ?? hi}-${li}`;
-        seen.add(key);
-        const prev = smoothedRef.current.get(key);
-        const v = prev ? lerpPt(prev, p, alpha) : p;
-        smoothedRef.current.set(key, v);
-        return v;
-      });
-      return { ...h, landmarks };
-    });
-    // forget landmarks of hands that disappeared (avoid stale jumps)
-    for (const k of Array.from(smoothedRef.current.keys())) if (!seen.has(k)) smoothedRef.current.delete(k);
-    return out;
-  }, []);
-
+  const [trackingFps, setTrackingFps] = useState(0);
   const loop = useCallback(() => {
-    const tick = () => {
+    let lastVideoTime = -1;
+    let lastDetect = -Infinity;
+    let lastPaint = performance.now();
+    let statsAt = lastPaint;
+    let detections = 0;
+    let latest: TrackedHand[] = [];
+    const tick = (now: number) => {
       const video = videoRef.current; const tracker = trackerRef.current;
-      if (video && tracker && tracker.state === 'ready') {
-        const rawHands = tracker.detect(video);
-        const hands = smoothHands(rawHands);
+      if (video && tracker?.state === 'ready') {
+        // Never run expensive synchronous inference twice for the same video frame.
+        if (video.readyState >= 2 && video.currentTime !== lastVideoTime && now-lastDetect >= 30) {
+          lastVideoTime = video.currentTime; lastDetect = now;
+          latest = tracker.detect(video);
+          detections++;
+          setHandsSeen(prev => prev === latest.length ? prev : latest.length);
+        }
+        // Exponential interpolation on every animation frame, independent of inference cadence.
+        const dt = Math.min(50, Math.max(1, now-lastPaint));
+        const alpha = 1-Math.exp(-dt / (20 + (10-sensitivityRef.current)*3));
+        const seen = new Set<string>();
+        const hands = latest.map(h => ({...h, rawLandmarks: h.landmarks,
+          landmarks: h.landmarks.map((p, i) => {
+            const key = `${h.id}-${i}`; seen.add(key);
+            const prev = smoothedRef.current.get(key);
+            const next = prev ? lerpPt(prev, p, alpha) : p;
+            smoothedRef.current.set(key, next); return next;
+          })}));
+        for (const key of smoothedRef.current.keys()) if (!seen.has(key)) smoothedRef.current.delete(key);
         handsRef.current = hands;
-        setHandsSeen((prev) => (prev === hands.length ? prev : hands.length));
         drawRef.current(hands, pointerRef.current);
-        onFrameRef.current({ hands, now: performance.now() });
+        onFrameRef.current({hands, now});
+        if (now-statsAt >= 1000) {
+          setTrackingFps(Math.round(detections*1000/(now-statsAt)));
+          statsAt = now; detections = 0;
+        }
       }
+      lastPaint = now;
       rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
-  }, [draw, smoothHands]);
+  }, []);
 
   const startCamera = async () => {
     setError(''); setModelError(''); setLoading(true);
@@ -153,7 +162,7 @@ export default function CameraPanel({ onStream, onFrame, playArea, onPlayAreaCha
         throw new Error('This browser does not expose camera access (mediaDevices is unavailable). Use Mouse / Touch mode, or try Chrome/Edge/Safari over https or localhost.');
       }
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60, max: 60 }, facingMode: 'user' },
         audio: false,
       });
       streamRef.current = stream;
@@ -265,7 +274,7 @@ export default function CameraPanel({ onStream, onFrame, playArea, onPlayAreaCha
           <button className="btn danger" onClick={stopCamera}>⏹ Stop camera</button>
         )}
         <button className="btn sm ghost" onClick={() => onPlayAreaChange({ x: 0.08, y: 0.1, w: 0.84, h: 0.8 })}>Reset playing area</button>
-        <span className="chip" aria-live="polite">{cameraOn ? (loading ? 'Camera on · loading hand model…' : modelError ? 'Camera on · tracking unavailable' : `${handsSeen} hand${handsSeen === 1 ? '' : 's'} tracked`) : 'Camera off · mouse/touch pad ready'}</span>
+        <span className="chip" aria-live="polite">{cameraOn ? (loading ? 'Camera on · loading hand model…' : modelError ? 'Camera on · tracking unavailable' : `${handsSeen} hand${handsSeen === 1 ? '' : 's'} · ${trackingFps} tracking FPS`) : 'Camera off · mouse/touch pad ready'}</span>
       </div>
 
       {error && <div className="alert err" role="alert">⚠️ {error}</div>}

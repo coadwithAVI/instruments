@@ -158,3 +158,5 @@ kbd { background: #0a0f22; border: 1px solid var(--line); border-bottom-width: 2
 .camera-help select { margin: 8px; max-width: 100%; }
 .camera-help p { margin: 8px 0; font-size: 14px; line-height: 1.6; }
 .drum-cursor { position: absolute; transform: translate(-50%, -50%); z-index: 6; color: #fff; text-shadow: 0 0 4px #000; font-size: 30px; pointer-events: none; }
+.guitar-overlay-toggle { position: absolute; right: 8px; top: 2px; z-index: 8; color: white; background: #071323dd; border-radius: 4px; font-size: 11px; padding: 3px; }
+.guitar-overlay-toggle { pointer-events: auto; }

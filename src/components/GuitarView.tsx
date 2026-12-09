@@ -1,6 +1,11 @@
+import HandOverlay from './HandOverlay';
+import type { Pt, PlayArea } from '../lib/gestures';
 import { CHORDS, MAX_FRETT, OPEN_STRING_MIDI, chordMidis, chordNoteNames, guitarNote, type ChordDef } from '../lib/guitarData';
 
 interface Props {
+  cameraStream: MediaStream | null;
+  playArea: PlayArea;
+  hands: Pt[][];
   mode: 'chord' | 'free';
   onMode: (m: 'chord' | 'free') => void;
   chord: ChordDef;
@@ -64,7 +69,8 @@ export default function GuitarView(p: Props) {
       )}
 
       <div className="fretboard" role="group" aria-label="Guitar fretboard, standard tuning, frets 0 to 15">
-        <div className="fb-grid">
+        <div className="fb-grid" style={{position: 'relative'}}>
+          <div style={{position: 'absolute', left: 64, right: 0, top: 26, bottom: 0, pointerEvents: 'none'}}><HandOverlay stream={p.cameraStream} area={p.playArea} hands={p.hands} /></div>
           <div className="fb-row" style={{ gridTemplateColumns: cols }}>
             <div className="fb-label">String</div>
             {Array.from({ length: MAX_FRETT + 1 }, (_, f) => (
