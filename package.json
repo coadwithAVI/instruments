@@ -1,0 +1,27 @@
+{
+  "name": "hands-on-instruments",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Play piano, guitar and drums with your hands in front of a webcam. All video stays in your browser.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc -b && vite build && node scripts/package-download.mjs",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "^5.6.2",
+    "vite": "^5.4.8",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^2.1.3"
+  }
+}

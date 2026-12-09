@@ -1,0 +1,59 @@
+import { DRUM_ZONES, zoneById, type DrumPadId } from '../lib/drumMap';
+
+const COLORS: Record<DrumPadId, string> = {
+  hihat: 'linear-gradient(180deg,#b45309,#78350f)',
+  crash: 'linear-gradient(180deg,#d97706,#92400e)',
+  ride: 'linear-gradient(180deg,#ca8a04,#713f12)',
+  tom1: 'linear-gradient(180deg,#0f766e,#134e4a)',
+  tom2: 'linear-gradient(180deg,#0e7490,#164e63)',
+  floor: 'linear-gradient(180deg,#155e75,#083344)',
+  snare: 'linear-gradient(180deg,#be185d,#831843)',
+  kick: 'linear-gradient(180deg,#6d28d9,#4c1d95)',
+};
+
+interface Props {
+  activePads: Set<string>;
+  targetPad: DrumPadId | null;
+  onPad: (pad: DrumPadId) => void;
+  showZones: boolean;
+  onShowZones: (v: boolean) => void;
+}
+
+export default function DrumsView({ activePads, targetPad, onPad, showZones, onShowZones }: Props) {
+  return (
+    <div>
+      <div className="piano-ctrls">
+        <span className="muted small">Strike a zone with a <strong style={{ color: 'var(--text)' }}>fast downward hand motion</strong> — slow hovering does nothing. No kick pedal needed: strike the purple Kick zone, or pump a fist down low.</span>
+        <label className="check"><input type="checkbox" checked={showZones} onChange={(e) => onShowZones(e.target.checked)} /> Show camera strike zones</label>
+      </div>
+      <div className="kit" role="group" aria-label="Drum kit">
+        {showZones && DRUM_ZONES.map((z) => (
+          <div key={z.id} className="zone-box" style={{ left: `${z.u0 * 100}%`, top: `${z.v0 * 100}%`, width: `${(z.u1 - z.u0) * 100}%`, height: `${(z.v1 - z.v0) * 100}%` }} />
+        ))}
+        {DRUM_ZONES.map((z) => {
+          const w = z.id === 'kick' ? 26 : z.r * 190;
+          return (
+            <button
+              key={z.id}
+              className={`drum-pad ${activePads.has(z.id) ? 'active' : ''} ${targetPad === z.id ? 'target' : ''}`}
+              style={{
+                left: `${z.cu * 100}%`, top: `${z.cv * 100}%`,
+                width: `${w}%`, aspectRatio: z.id === 'kick' ? '1.5 / 1' : '1 / 0.78',
+                background: COLORS[z.id],
+              }}
+              onPointerDown={(e) => { e.preventDefault(); onPad(z.id); }}
+              aria-label={`${z.label} drum — ${z.hint}`}
+            >
+              <span className="plabel">{z.label}</span>
+              <span className="phint">{zoneById(z.id).hint.split('(')[0]}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="muted small" style={{ marginTop: 10 }}>
+        Kit zones (same layout as the camera calibration area): Hi-Hat · Crash · Tom 1 · Tom 2 · Ride · Snare · Floor Tom · <strong>Kick</strong>.
+        Cyan outline = the drum your hand is currently over. Mouse/touch: tap any drum.
+      </p>
+    </div>
+  );
+}
