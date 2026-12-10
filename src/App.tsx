@@ -6,7 +6,7 @@ import CameraPanel, { type CameraFrame } from './components/CameraPanel';
 import LoopBar from './components/LoopBar';
 import { AudioEngine, renderDrum, renderGuitarNote, renderPianoNote, renderStrum } from './lib/audioEngine';
 import { LoopEngine } from './lib/loopEngine';
-import { DownwardStrikeDetector, PianoPressDetector, FINGERTIP_INDICES, FINGER_NAMES, insidePlayArea, isFingerExtended, minStrikeVelocity, pressLineFor, palmCenter, strumVelocity, toPlayArea, type Pt } from './lib/gestures';
+import { AirPianoPressDetector, DownwardStrikeDetector, PianoPressDetector, FINGERTIP_INDICES, FINGER_NAMES, insidePlayArea, isFingerExtended, minStrikeVelocity, pressLineFor, palmCenter, strumVelocity, toPlayArea, type Pt } from './lib/gestures';
 import { mapPianoPoint, shiftRangeByOctaves, PIANO_VIEW_PRESETS } from './lib/pianoKeyMap';
 import { CHORDS, chordMidis, guitarNote, mapGuitarPoint, type ChordDef } from './lib/guitarData';
 import { drumZoneAt, zoneById, type DrumPadId } from './lib/drumMap';
@@ -16,7 +16,6 @@ import {
   serializeProject, parseProject, saveProjectToBrowser, loadProjectFromBrowser, BROWSER_STORAGE_KEY,
   type InstrumentId, type LoopEvent, type ProjectData,
 } from './lib/project';
-import { PinchPlayer, pinchRatio } from './lib/cameraControls';
 import type { TrackedHand } from './lib/handTracking';
 
 interface FingerTarget {
@@ -31,7 +30,7 @@ interface FingerTarget {
 }
 
 const CAL_LABELS: Record<InstrumentId, string> = {
-  piano: '🎹 Piano area · left→right = low→high keys · tap DOWN to play',
+  piano: '🎹 Piano area · left→right = low→high keys · curl fingers to press',
   guitar: '🎸 Guitar area · left = frets · right side = strum zone',
   drums: '🥁 Drums area · strike DOWN into a drum zone',
 };
@@ -69,10 +68,7 @@ export default function App() {
 
   // ---------- instrument + camera settings ----------
   const [instrument, setInstrument] = useState<InstrumentId>('piano');
-  const [cameraGesture, setCameraGesture] = useState<'pinch' | 'motion'>('pinch');
-  const cameraGestureRef = useRef(cameraGesture); cameraGestureRef.current = cameraGesture;
-  const pinchPlayerRef = useRef(new PinchPlayer());
-  const [cameraFeedback, setCameraFeedback] = useState('Start camera, then open thumb + index to prepare.');
+  const [cameraFeedback, setCameraFeedback] = useState('Start camera. Aim your fingers, lower/curl to play, lift to repeat.');
   const [sensitivity, setSensitivity] = useState(5);
   const [playArea, setPlayArea] = useState({ x: 0.08, y: 0.1, w: 0.84, h: 0.8 });
   const playAreaRef = useRef(playArea); playAreaRef.current = playArea;
@@ -272,6 +268,7 @@ export default function App() {
   }, [currentStrumNotes, ensureAudio, flashStrings, sayNote, recordIfCapturing]);
 
   // ---------- gesture detectors ----------
+  const airPianoRef = useRef(new AirPianoPressDetector());
   const pianoDetectorRef = useRef<PianoPressDetector | null>(null);
   if (!pianoDetectorRef.current) pianoDetectorRef.current = new PianoPressDetector();
   const drumDetectorRef = useRef<DownwardStrikeDetector | null>(null);
@@ -284,19 +281,17 @@ export default function App() {
 
   useEffect(() => {
     guitarRolesRef.current = {};
-    pinchPlayerRef.current.clear();
+    airPianoRef.current.clear();
     pianoDetectorRef.current?.clear(); drumDetectorRef.current?.clear(); strumDetectorRef.current?.clear();
     setHandTargets([]);
-  }, [instrument, cameraGesture, presetId, rangeStart, rangeEnd, playArea, gMode, rightHanded, chordId]);
+  }, [instrument, presetId, rangeStart, rangeEnd, playArea, gMode, rightHanded, chordId]);
 
   const handleHands = useCallback((hands: TrackedHand[], now: number) => {
     hands = hands.filter(h => h.score >= .7);
     const inst = instrumentRef.current;
     const area = playAreaRef.current;
     const level = sensRef.current;
-    const pinchMode = cameraGestureRef.current === 'pinch';
-    const feedback: string[] = [];
-    const pinchIds = new Set<string>();
+    const playedPiano = new Set<number>();
     let strumReady = false;
     setPianoHands(hands.map(h => h.landmarks.map(p => toPlayArea(p, area))));
     const targets: FingerTarget[] = [];
@@ -329,34 +324,6 @@ export default function App() {
       if (hand.score < 0.7) return;
       const handId = hand.id ?? `h${hi}`;
       const lm = hand.landmarks;
-      if (pinchMode) {
-        pinchIds.add(handId);
-        const pt = toPlayArea(lm[8], area);
-        let target: string | null = null;
-        if (insidePlayArea(pt)) {
-          if (inst === 'piano') {
-            const [rs, re] = rangeRef.current;
-            const m = mapPianoPoint(pt.x, Math.min(pt.y, pressLineFor(level)), rs, re);
-            if (m.midi != null && !m.ambiguous) target = String(m.midi);
-            targets.push({id: handId, u: pt.x, v: pt.y, midi: m.midi, label: m.midi != null ? midiToNoteName(m.midi) : 'Between keys', ambiguous: m.ambiguous, extended: true, kind: 'camera'});
-          } else if (inst === 'drums') {
-            const z = drumZoneAt(pt.x, pt.y);
-            target = z.pad;
-            targets.push({id: handId, u: pt.x, v: pt.y, pad: z.pad, label: z.pad ? zoneById(z.pad).label : 'Aim inside a drum', ambiguous: z.ambiguous, extended: true, kind: 'camera'});
-          } else if (gModeRef.current === 'chord' || hi === strumIdx) {
-            target = 'strum';
-            targets.push({id: handId, u: pt.x, v: pt.y, label: 'Pinch to strum', ambiguous: false, extended: true, kind: 'camera'});
-          }
-        }
-        const result = pinchPlayerRef.current.feed(handId, target, pinchRatio(hand.rawLandmarks ?? lm), now, level, pt);
-        feedback.push(`${hand.handedness} hand: ${result.hint}`);
-        if (result.fired) {
-          if (inst === 'piano') playLivePiano(Number(result.fired), .85);
-          else if (inst === 'drums') playLiveDrum(result.fired as DrumPadId, .9);
-          else strumReady = true;
-        }
-        if (inst !== 'guitar') return;
-      }
       const extendedCount = FINGERTIP_INDICES.filter((tip) => isFingerExtended(lm, tip)).length;
       const isFist = extendedCount <= 1;
 
@@ -369,17 +336,15 @@ export default function App() {
         if (!insidePlayArea(playPt)) return;
         seen.add(fingerId);
 
-        if (inst === 'piano' && !pinchMode) {
+        if (inst === 'piano') {
           const [rs, re] = rangeRef.current;
           const m = mapPianoPoint(playPt.x, Math.min(playPt.y, pressLineFor(level)), rs, re);
-          targets.push({ id: fingerId, u: playPt.x, v: playPt.y, label: m.midi != null ? midiToNoteName(m.midi) : '?', midi: m.midi, ambiguous: m.ambiguous || !extended, extended, kind: 'camera' });
-          if (extended) {
-            const ev = pianoDetectorRef.current!.feed(fingerId, playPt, now, level, false);
-            if (ev && m.midi != null && !m.ambiguous) {
-              playLivePiano(m.midi, Math.max(0.55, Math.min(0.97, 0.55 + ev.velocity * 0.08)));
-            }
+          targets.push({ id: fingerId, u: playPt.x, v: playPt.y, label: m.midi != null ? midiToNoteName(m.midi) : '?', midi: m.midi, ambiguous: m.ambiguous, extended: true, kind: 'camera' });
+          const pressed = airPianoRef.current.feed(fingerId, hand.rawLandmarks ?? lm, tip, now, level);
+          if (pressed && m.midi != null && !m.ambiguous && !playedPiano.has(m.midi)) {
+            playedPiano.add(m.midi); playLivePiano(m.midi, .85);
           }
-        } else if (inst === 'drums' && !pinchMode) {
+        } else if (inst === 'drums') {
           const zone = drumZoneAt(playPt.x, playPt.y);
           targets.push({ id: fingerId, u: playPt.x, v: playPt.y, label: zone.pad ? zoneById(zone.pad).label : '…', pad: zone.pad, ambiguous: zone.ambiguous, extended, kind: 'camera' });
           if (extended && tip === 8 && !isFist) {
@@ -395,7 +360,7 @@ export default function App() {
         }
       });
 
-      if (!pinchMode && inst === 'drums' && isFist) {
+      if (inst === 'drums' && isFist) {
         // Fist pump = kick-friendly striker (also works for any low zone).
         const palmPlay = toPlayArea(palmCenter(lm), area);
         if (insidePlayArea(palmPlay)) {
@@ -410,7 +375,7 @@ export default function App() {
         }
       }
 
-      if (!pinchMode && inst === 'guitar' && (gModeRef.current === 'chord' || hi === strumIdx)) {
+      if (inst === 'guitar' && (gModeRef.current === 'chord' || hi === strumIdx)) {
         const palmPlay = toPlayArea(palmCenter(lm), area);
         targets.push({ id: `${handId}-palm`, u: palmPlay.x, v: palmPlay.y, label: 'strum hand ↓', ambiguous: false, extended: true, kind: 'camera' });
         const sid = `${handId}-strum`;
@@ -424,10 +389,9 @@ export default function App() {
 
     // release detectors for fingers that left the area / hands that vanished
     for (const id of Array.from(seenFingersRef.current)) {
-      if (!seen.has(id)) { pianoDetectorRef.current!.release(id); drumDetectorRef.current!.release(id); strumDetectorRef.current!.release(id); }
+      if (!seen.has(id)) { airPianoRef.current.release(id); pianoDetectorRef.current!.release(id); drumDetectorRef.current!.release(id); strumDetectorRef.current!.release(id); }
     }
-    pinchPlayerRef.current.retain(pinchIds);
-    setCameraFeedback(hands.length ? (pinchMode ? feedback.join(' · ') : `${hands.length} hand(s) ready: aim, raise, then move down deliberately`) : 'No confident hands: show both whole hands, separated, in good light.');
+    setCameraFeedback(hands.length ? `${hands.length} hand(s) tracked · Piano: curl/lower fingers independently, lift to repeat · Drums: strike down · Guitar: swipe down` : 'No confident hands: show both whole hands, separated, in good light.');
     seenFingersRef.current = seen;
     setHandTargets(targets);
 
@@ -439,7 +403,7 @@ export default function App() {
         setHandFrets(newHandFrets);
       }
     }
-    if (strumReady) doStrum(pinchMode ? 'camera pinch' : 'camera swipe');
+    if (strumReady) doStrum('camera swipe');
   }, [playLivePiano, playLiveDrum, doStrum]);
 
   const handlePointer = useCallback((pointer: { pt: Pt; down: boolean } | null, now: number) => {
@@ -652,14 +616,14 @@ export default function App() {
       <ol>
         <li><strong>Start camera</strong> (or use the mouse in the preview). Drag the orange corners so the box covers your playing area.</li>
         <li>Point a fingertip at a key — a <strong>cyan outline</strong> shows the exact key you’re targeting and its name appears in the preview targets.</li>
-        <li>{cameraGesture === 'pinch' ? <><strong>Aim your index, hold briefly, then pinch thumb + index.</strong> Open fully to repeat. Both hands can play one note each together.</> : <><strong>Tap down</strong> past the dashed line. Raise above the line before the next tap. Multiple fingers can form chords.</>} Hovering never plays.</li>
+        <li><strong>Lower/curl individual fingers to press keys; lift to repeat.</strong> Both hands and multiple fingers can play together. Keep palms fairly steady. Hovering never plays.</li>
         <li>Too many accidents? Lower <em>Gesture sensitivity</em>. Between keys? The app waits (shows “between keys”) instead of guessing.</li>
         <li>No camera? Click/drag keys directly, or press &amp; hold in the camera preview.</li>
       </ol>
     ),
     guitar: (
       <ol>
-        <li><strong>Chord mode (recommended):</strong> pick a chord. In Beginner mode, open thumb + index, hold inside the playing area briefly, then pinch either hand to strum. In Advanced mode, swipe either hand downward inside the box. Or press <strong>♪ Strum</strong>.</li>
+        <li><strong>Chord mode (recommended):</strong> pick a chord. Swipe either hand downward inside the playing box to strum. Or press <strong>♪ Strum</strong>.</li>
         <li><strong>Free fretting:</strong> your fretting hand’s fingertips (index–pinky) held on the left side set each string’s fret — dots appear on the fretboard. Then strum.</li>
         <li>Left-handed? Untick “Right-handed” so the hands swap roles.</li>
         <li>Strummed strings flash pink and their note names are listed. Mouse fallback: click fret cells to set notes, then Strum.</li>
@@ -667,7 +631,7 @@ export default function App() {
     ),
     drums: (
       <ol>
-        <li>{cameraGesture === 'pinch' ? <>Aim your index inside a drum zone, hold briefly, then <strong>pinch thumb + index</strong>. Open to repeat. Each hand can play a different drum.</> : <>Strike your index <strong>down fast</strong> into a zone. Lift to repeat.</>}</li>
+        <li>Strike your index <strong>down fast</strong> into a zone. Lift to repeat. Both hands work independently.</li>
         <li><strong>Kick without a pedal:</strong> strike the big purple Kick zone at the bottom, or pump a closed fist downward low in the box.</li>
         <li>Tick “Show camera strike zones” to see exactly where each drum lives inside your calibration area.</li>
         <li>Cyan outline = drum under your hand right now. Mouse/touch: tap drums directly or click-strike in the preview.</li>
@@ -715,18 +679,14 @@ export default function App() {
 
       <section className="card" aria-label={`${instrument} instrument`}>
           <div className="camera-help">
-            <label htmlFor="camera-gesture"><strong>Camera playing style</strong></label>
-            <select id="camera-gesture" value={cameraGesture} onChange={e => setCameraGesture(e.target.value as 'pinch' | 'motion')}>
-              <option value="pinch">Beginner: aim + pinch (recommended)</option>
-              <option value="motion">Advanced: downward taps / strikes / strums</option>
-            </select>
-            <p><strong>1.</strong> Enable audio. <strong>2.</strong> Start camera. <strong>3.</strong> Show your whole hand with thumb and index apart. <strong>4.</strong> Aim your index at a highlighted target, hold briefly, then touch thumb + index together. Open them fully to play again.</p>
-            <p>Piano / drums: either hand plays independently. Guitar chord mode: pinch either hand to strum; free mode: fret with one hand and pinch the other. Hovering never plays.</p>
+            <h3>Camera controls — no pinching</h3>
+            <p><strong>1.</strong> Enable audio. <strong>2.</strong> Start camera. <strong>3.</strong> Aim your fingers over the keys. <strong>4.</strong> Lower/curl fingers individually, then lift to repeat. Keep palms fairly still. Multiple fingers and both hands can play chords.</p>
+            <p>Drums: strike downward with either index or fist. Guitar: fret with one hand and swipe down with the other; in Chord mode either hand can strum. Hovering never plays.</p>
             <div className="alert ok" role="status">{cameraFeedback}</div>
-            <button className="btn sm" onClick={() => { ensureAudio(); setPresetId('threeOct'); setRangeStart(48); setRangeEnd(83); setCameraGesture('pinch'); }}>Beginner setup: enable audio + larger piano keys</button>
+            <button className="btn sm" onClick={() => { ensureAudio(); setPresetId('threeOct'); setRangeStart(48); setRangeEnd(83); }}>Beginner setup: enable audio + larger piano keys</button>
           </div>
         {instrument === 'piano' && (
-          <PianoView gesture={cameraGesture} cameraStream={cameraStream} playArea={playArea} hands={pianoHands} targets={handTargets} sensitivity={sensitivity}
+          <PianoView cameraStream={cameraStream} playArea={playArea} hands={pianoHands} targets={handTargets} sensitivity={sensitivity}
             rangeStart={rangeStart} rangeEnd={rangeEnd}
             activeMidis={activeMidis}
             targetMidi={pianoTarget?.midi ?? null}
@@ -757,7 +717,7 @@ export default function App() {
           />
         )}
         {instrument === 'drums' && (
-          <DrumsView gesture={cameraGesture} targets={fingerTargets} activePads={activePads} targetPad={drumTarget} onPad={(pad) => playLiveDrum(pad, 0.92)} showZones={showZones} onShowZones={setShowZones} />
+          <DrumsView targets={fingerTargets} activePads={activePads} targetPad={drumTarget} onPad={(pad) => playLiveDrum(pad, 0.92)} showZones={showZones} onShowZones={setShowZones} />
         )}
         {fingerTargets.length > 0 && (
           <div className="small muted" aria-live="polite" style={{ marginTop: 8 }}>
@@ -803,7 +763,7 @@ export default function App() {
             onFrame={handleFrame}
             playArea={playArea} onPlayAreaChange={setPlayArea}
             sensitivity={sensitivity} onSensitivityChange={setSensitivity}
-            calibrationLabel={cameraGesture === 'pinch' ? 'Aim index finger · pinch thumb + index to play' : CAL_LABELS[instrument]}
+            calibrationLabel={CAL_LABELS[instrument]}
           />
         </section>
         <aside className="card instructions" aria-label="How to play">

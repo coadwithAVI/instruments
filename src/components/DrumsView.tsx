@@ -12,7 +12,6 @@ const COLORS: Record<DrumPadId, string> = {
 };
 
 interface Props {
-  gesture: 'pinch' | 'motion';
   targets: {id: string; u: number; v: number; pad?: DrumPadId | null; ambiguous: boolean}[];
   activePads: Set<string>;
   targetPad: DrumPadId | null;
@@ -21,11 +20,11 @@ interface Props {
   onShowZones: (v: boolean) => void;
 }
 
-export default function DrumsView({ gesture, targets, activePads, targetPad, onPad, showZones, onShowZones }: Props) {
+export default function DrumsView({ targets, activePads, targetPad, onPad, showZones, onShowZones }: Props) {
   return (
     <div>
       <div className="piano-ctrls">
-        <span className="muted small">{gesture === 'pinch' ? 'Aim either index at a zone, hold briefly, then pinch thumb + index. Open to repeat. Both hands can play different drums.' : 'Strike downward with your index or a closed fist; lift to repeat. No kick pedal needed.'}</span>
+        <span className="muted small">Strike downward with your index or a closed fist; lift to repeat. Both hands work independently. No kick pedal needed.</span>
         <label className="check"><input type="checkbox" checked={showZones} onChange={(e) => onShowZones(e.target.checked)} /> Show camera strike zones</label>
       </div>
       <div className="kit" role="group" aria-label="Drum kit">

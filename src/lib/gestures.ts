@@ -151,3 +151,38 @@ export function palmCenter(lm: Pt[]): Pt {
   if (!wrist || !mcp) return wrist ?? { x: 0.5, y: 0.5 };
   return { x: (wrist.x + mcp.x) / 2, y: (wrist.y + mcp.y) / 2 };
 }
+
+/** Per-finger press relative to its knuckle: palm translation is not a keystroke. */
+export class AirPianoPressDetector {
+  private states = new Map<string, { top: number; bottom: number; prev: number; time: number; down: boolean; firedAt: number }>();
+  feed(id: string, lm: Pt[], tip: number, now: number, level: number): boolean {
+    const base = lm[tip === 4 ? 2 : tip - 3];
+    const p = lm[tip];
+    if (!p || !base || !lm[5] || !lm[17]) { this.states.delete(id); return false; }
+    const scale = Math.hypot(lm[5].x-lm[17].x, lm[5].y-lm[17].y);
+    if (scale < .025) { this.states.delete(id); return false; }
+    const y = (p.y-base.y)/scale;
+    let s = this.states.get(id);
+    if (!s || now-s.time > 250) {
+      this.states.set(id, {top:y,bottom:y,prev:y,time:now,down:false,firedAt:-Infinity});
+      return false;
+    }
+    const dt = (now-s.time)/1000;
+    if (dt <= 0) return false;
+    const velocity = (y-s.prev)/dt;
+    s.prev=y; s.time=now;
+    const travel = .27 - Math.max(1,Math.min(10,level))*.014;
+    if (s.down) {
+      s.bottom=Math.max(s.bottom,y);
+      if (s.bottom-y >= travel*.7) { s.down=false; s.top=y; }
+      return false;
+    }
+    s.top=Math.min(s.top,y);
+    if (y-s.top >= travel && velocity >= .6 && now-s.firedAt >= 150) {
+      s.down=true; s.bottom=y; s.firedAt=now; return true;
+    }
+    return false;
+  }
+  release(id: string) { this.states.delete(id); }
+  clear() { this.states.clear(); }
+}
