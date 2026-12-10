@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PianoView from './components/PianoView';
 import GuitarView from './components/GuitarView';
+import { GuitarPinchStrum, guitarPinchRatio } from './lib/guitarGesture';
 import DrumsView from './components/DrumsView';
 import CameraPanel, { type CameraFrame } from './components/CameraPanel';
 import LoopBar from './components/LoopBar';
@@ -82,6 +83,9 @@ export default function App() {
   const rangeRef = useRef<[number, number]>([48, 83]); rangeRef.current = [rangeStart, rangeEnd];
 
   // guitar
+  const [guitarGesture, setGuitarGesture] = useState<'pinch' | 'swipe'>('pinch');
+  const guitarGestureRef = useRef(guitarGesture); guitarGestureRef.current = guitarGesture;
+  const guitarPinchRef = useRef(new GuitarPinchStrum());
   const [gMode, setGMode] = useState<'chord' | 'free'>('chord');
   const [chordId, setChordId] = useState('Em');
   const chord: ChordDef = useMemo(() => CHORDS.find((c) => c.id === chordId) ?? CHORDS[0], [chordId]);
@@ -286,6 +290,8 @@ export default function App() {
     setHandTargets([]);
   }, [instrument, presetId, rangeStart, rangeEnd, playArea, gMode, rightHanded, chordId]);
 
+  useEffect(() => { guitarPinchRef.current.clear(); }, [guitarGesture, gMode, rightHanded, chordId, instrument, playArea]);
+
   const handleHands = useCallback((hands: TrackedHand[], now: number) => {
     hands = hands.filter(h => h.score >= .7);
     const inst = instrumentRef.current;
@@ -296,6 +302,9 @@ export default function App() {
     setPianoHands(hands.map(h => h.landmarks.map(p => toPlayArea(p, area))));
     const targets: FingerTarget[] = [];
     const seen = new Set<string>();
+
+    const guitarPinchIds = new Set<string>();
+    const guitarHints: string[] = [];
 
     // choose fretting / strumming hands
     let fretIdx = hands.findIndex((h) => h.handedness === (rightHandedRef.current ? 'Left' : 'Right'));
@@ -376,13 +385,18 @@ export default function App() {
       }
 
       if (inst === 'guitar' && (gModeRef.current === 'chord' || hi === strumIdx)) {
-        const palmPlay = toPlayArea(palmCenter(lm), area);
-        targets.push({ id: `${handId}-palm`, u: palmPlay.x, v: palmPlay.y, label: 'strum hand ↓', ambiguous: false, extended: true, kind: 'camera' });
-        const sid = `${handId}-strum`;
-        seen.add(sid);
-        if (insidePlayArea(palmPlay)) {
-          const ev = strumDetectorRef.current!.feed(`${handId}-strum`, palmPlay, now, strumVelocity(level), false);
-          if (ev) strumReady = true;
+        const pinch = guitarGestureRef.current === 'pinch';
+        const aim = toPlayArea(pinch ? lm[8] : palmCenter(lm), area);
+        targets.push({id: `${handId}-strum`, u: aim.x, v: aim.y, label: pinch ? 'Aim, then pinch to strum' : 'Strum hand ↓', ambiguous: !insidePlayArea(aim), extended: true, kind: 'camera'});
+        if (pinch) {
+          guitarPinchIds.add(handId);
+          const result = guitarPinchRef.current.feed(handId, insidePlayArea(aim) ? 'strum' : null,
+            guitarPinchRatio(hand.rawLandmarks ?? lm), now, level, aim);
+          guitarHints.push(`${hand.handedness} hand: ${result.hint}`);
+          if (result.fired) strumReady = true;
+        } else {
+          const sid = `${handId}-strum`; seen.add(sid);
+          if (insidePlayArea(aim) && strumDetectorRef.current!.feed(sid, aim, now, strumVelocity(level), false)) strumReady = true;
         }
       }
     });
@@ -391,7 +405,8 @@ export default function App() {
     for (const id of Array.from(seenFingersRef.current)) {
       if (!seen.has(id)) { airPianoRef.current.release(id); pianoDetectorRef.current!.release(id); drumDetectorRef.current!.release(id); strumDetectorRef.current!.release(id); }
     }
-    setCameraFeedback(hands.length ? `${hands.length} hand(s) tracked · Piano: curl/lower fingers independently, lift to repeat · Drums: strike down · Guitar: swipe down` : 'No confident hands: show both whole hands, separated, in good light.');
+    guitarPinchRef.current.retain(guitarPinchIds);
+    setCameraFeedback(inst === 'guitar' && guitarHints.length ? guitarHints.join(' · ') : hands.length ? `${hands.length} hand(s) tracked · Piano: curl/lower fingers independently, lift to repeat · Drums: strike down · Guitar: swipe down` : 'No confident hands: show both whole hands, separated, in good light.');
     seenFingersRef.current = seen;
     setHandTargets(targets);
 
@@ -403,7 +418,7 @@ export default function App() {
         setHandFrets(newHandFrets);
       }
     }
-    if (strumReady) doStrum('camera swipe');
+    if (strumReady) doStrum(guitarGestureRef.current === 'pinch' ? 'camera guitar pinch' : 'camera swipe');
   }, [playLivePiano, playLiveDrum, doStrum]);
 
   const handlePointer = useCallback((pointer: { pt: Pt; down: boolean } | null, now: number) => {
@@ -623,7 +638,7 @@ export default function App() {
     ),
     guitar: (
       <ol>
-        <li><strong>Chord mode (recommended):</strong> pick a chord. Swipe either hand downward inside the playing box to strum. Or press <strong>♪ Strum</strong>.</li>
+        <li><strong>Chord mode (recommended):</strong> pick a chord. Open thumb + index, aim inside the box briefly, then pinch either hand to strum. Release fully before repeating. Choose Swipe in guitar controls for downward strumming. Or press <strong>♪ Strum</strong>.</li>
         <li><strong>Free fretting:</strong> your fretting hand’s fingertips (index–pinky) held on the left side set each string’s fret — dots appear on the fretboard. Then strum.</li>
         <li>Left-handed? Untick “Right-handed” so the hands swap roles.</li>
         <li>Strummed strings flash pink and their note names are listed. Mouse fallback: click fret cells to set notes, then Strum.</li>
@@ -679,9 +694,9 @@ export default function App() {
 
       <section className="card" aria-label={`${instrument} instrument`}>
           <div className="camera-help">
-            <h3>Camera controls — no pinching</h3>
+            <h3>Camera controls</h3>
             <p><strong>1.</strong> Enable audio. <strong>2.</strong> Start camera. <strong>3.</strong> Aim your fingers over the keys. <strong>4.</strong> Lower/curl fingers individually, then lift to repeat. Keep palms fairly still. Multiple fingers and both hands can play chords.</p>
-            <p>Drums: strike downward with either index or fist. Guitar: fret with one hand and swipe down with the other; in Chord mode either hand can strum. Hovering never plays.</p>
+            <p>Drums: strike downward with either index or fist. Guitar: aim and pinch to strum (restored); choose Swipe in guitar controls if preferred. In Chord mode either hand works. Hovering never plays.</p>
             <div className="alert ok" role="status">{cameraFeedback}</div>
             <button className="btn sm" onClick={() => { ensureAudio(); setPresetId('threeOct'); setRangeStart(48); setRangeEnd(83); }}>Beginner setup: enable audio + larger piano keys</button>
           </div>
@@ -696,7 +711,7 @@ export default function App() {
           />
         )}
         {instrument === 'guitar' && (
-          <GuitarView cameraStream={cameraStream} playArea={playArea} hands={pianoHands}
+          <GuitarView gesture={guitarGesture} onGesture={setGuitarGesture} cameraStream={cameraStream} playArea={playArea} hands={pianoHands}
             mode={gMode} onMode={setGMode}
             chord={chord} onChord={(c: ChordDef) => setChordId(c.id)}
             fretsByString={manualFrets}

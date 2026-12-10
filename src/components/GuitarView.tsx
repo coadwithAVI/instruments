@@ -3,6 +3,8 @@ import type { Pt, PlayArea } from '../lib/gestures';
 import { CHORDS, MAX_FRETT, OPEN_STRING_MIDI, chordMidis, chordNoteNames, guitarNote, type ChordDef } from '../lib/guitarData';
 
 interface Props {
+  gesture: 'pinch' | 'swipe';
+  onGesture: (gesture: 'pinch' | 'swipe') => void;
   cameraStream: MediaStream | null;
   playArea: PlayArea;
   hands: Pt[][];
@@ -36,6 +38,13 @@ export default function GuitarView(p: Props) {
 
   return (
     <div>
+      <label className="check">Guitar camera strum:
+        <select value={p.gesture} onChange={e => p.onGesture(e.target.value as 'pinch' | 'swipe')}>
+          <option value="pinch">Aim + pinch (restored)</option>
+          <option value="swipe">Downward swipe</option>
+        </select>
+      </label>
+      <p className="small muted">{p.gesture === 'pinch' ? 'Open thumb + index, hold inside the playing area briefly, then pinch to strum. Open fully to repeat. Chord mode works with either hand; Free mode uses the other hand to strum.' : 'Swipe your strumming hand downward inside the playing area, then lift to repeat. Either hand works in Chord mode.'}</p>
       <div className="piano-ctrls">
         <div className="btnrow" role="group" aria-label="Guitar mode">
           <button className={`btn sm ${p.mode === 'chord' ? 'primary' : ''}`} onClick={() => p.onMode('chord')} aria-pressed={p.mode === 'chord'}>Chord mode (easy)</button>
@@ -124,7 +133,7 @@ export default function GuitarView(p: Props) {
         <button className="btn primary strum-btn" onClick={p.onStrum} aria-label="Strum the selected notes">♪ Strum</button>
       </div>
       <p className="muted small" aria-live="polite">
-        {p.lastStrumLabel || 'Camera: swipe down inside the box to strum. Either hand works in Chord mode. Strings flash pink as they sound.'}
+        {p.lastStrumLabel || 'Use the selected guitar camera gesture to strum. Either hand works in Chord mode. Strings flash pink as they sound.'}
         {' '}Standard tuning E2–A2–D3–G3–B3–E4, frets 0–15 shown. In chord mode the strum always plays {p.chord.name} ({played.length} strings).
       </p>
     </div>

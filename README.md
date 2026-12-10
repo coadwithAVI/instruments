@@ -38,7 +38,7 @@ Build creates `dist/index.html`, versioned `standalone/Hands-On-Instruments.html
 
 ## Piano — independent finger presses, no pinching
 
-**Pinch controls have been removed.** Aim each fingertip at a highlighted key, hold your palms fairly still, then lower/curl fingers independently toward their knuckles to press. Lift fingers to re-arm. Multiple fingers on both hands can play together; there is no single-hand or single-note lock. Duplicate hits on the same key within a single frame are merged.
+**Piano does not use pinch controls.** Aim each fingertip at a highlighted key, hold your palms fairly still, then lower/curl fingers independently toward their knuckles to press. Lift fingers to re-arm. Multiple fingers on both hands can play together; there is no single-hand or single-note lock. Duplicate hits on the same key within a single frame are merged.
 
 Press motion is measured relative to each finger's knuckle, normalized by palm width, rather than requiring every finger to cross one global line. Raw landmarks drive presses; smoothed landmarks show your hands. Velocity, travel, per-finger cooldown and lift-to-rearm reject static hovering and slow drift. Whole-palm translation alone is not a press. A webcam approximates motion, **not physical contact or pressure**. Keep the camera facing your fingers so curling visibly moves fingertips down toward knuckles; curling purely toward the lens may not register.
 
@@ -48,7 +48,7 @@ Live hand skeletons and an optional translucent mirrored webcam layer appear ove
 
 ## Guitar
 
-Standard tuning E2–A2–D3–G3–B3–E4; open strings through fret 15. **Chord mode:** choose a named chord, then swipe either hand downward inside the playing area. One visible hand is enough. **Free fretting:** hold fingertips over string/fret grid positions with one hand, then swipe the other hand down to strum. A handedness toggle swaps preferred roles; roles attach to stable hand identities. Selected notes/frets and strummed strings are shown. If detailed fretting is unreliable, use Chord mode.
+Standard tuning E2–A2–D3–G3–B3–E4; open strings through fret 15. **Chord mode:** choose a named chord, open thumb + index, aim inside the playing area briefly, then pinch either hand to strum. Release fully before repeating. Guitar-only aim-and-pinch is restored as the default; select Downward swipe in guitar controls to use the other gesture. One visible hand is enough. **Free fretting:** hold fingertips over string/fret grid positions with one hand, then use the selected gesture with the other hand to strum. A handedness toggle swaps preferred roles; roles attach to stable hand identities. Selected notes/frets and strummed strings are shown. If detailed fretting is unreliable, use Chord mode.
 
 A translucent mirrored camera image and hand outlines overlay the fretboard; toggle the camera layer as needed. Click fret positions and the Strum button for pointer fallback. No selected frets in free mode means open strings. Free fretting is a virtual rectangular grid, not reconstruction of a real guitar grip.
 
